@@ -116,17 +116,26 @@ class GitHubActionsUtils {
                 });
 
                 if (response.status >= 400) {
-                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    const body = typeof response.data === 'string' ? response.data : JSON.stringify(response.data);
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}${body ? ` - ${body}` : ''}`);
                 }
 
                 await this.log(`HTTP request successful: ${response.status}`);
                 return response;
             } catch (error) {
-                const errorMessage = `HTTP request failed (attempt ${attempt}/${retries}): ${error.message}`;
+                // Surface the API response body (e.g. why 10bis returned 500);
+                // axios otherwise only reports "Request failed with status code N".
+                let detail = error.message;
+                if (error.response) {
+                    const data = error.response.data;
+                    const body = typeof data === 'string' ? data : JSON.stringify(data);
+                    detail = `HTTP ${error.response.status}: ${error.response.statusText || ''}${body ? ` - ${body}` : ''}`.trim();
+                }
+                const errorMessage = `HTTP request failed (attempt ${attempt}/${retries}): ${detail}`;
                 await this.log(errorMessage, 'error.log');
                 
                 if (attempt === retries) {
-                    throw new Error(`All ${retries} attempts failed. Last error: ${error.message}`);
+                    throw new Error(`All ${retries} attempts failed. Last error: ${detail}`);
                 }
                 
                 // Wait before retry (exponential backoff)
